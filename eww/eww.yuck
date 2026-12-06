@@ -112,6 +112,20 @@
     (label :valign "center" :class "vpn-icon" :text "VPN:")
     (label :valign "center" :xalign 0 :class "sysinfo-text" :text {vpn})))
 
+(defwidget tray-widget []
+  (box
+    :class "tray-box" :valign "center"
+    :spacing 0
+    :space-evenly false
+    (systray
+      :orientation "h"
+      :spacing 10
+      :space-evenly false
+      :icon-size 16
+      :prepend-new true)
+    ; same "|" as between workspaces and apps on the left
+    (label :class "ws-sep" :text "|")))
+
 (defwidget battery-widget []
   (box
     :visible {jq(battery, ".available") == "true"}
@@ -197,3 +211,11 @@
   :geometry (geometry :x "440px" :y "0%" :width "82px" :height "30px" :anchor "top right")
   :reserve (struts :side "top" :distance "20px")
   (vpn-widget))
+
+; anchored right, so it grows leftward as tray icons are added
+(defwindow tray-window
+  :monitor 0
+  :windowtype "dock"
+  :geometry (geometry :x "608px" :y "0%" :width "10px" :height "30px" :anchor "top right")
+  :reserve (struts :side "top" :distance "20px")
+  (tray-widget))

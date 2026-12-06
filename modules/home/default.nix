@@ -12,6 +12,7 @@
     ./fcitx5.nix
     ./desktop-entries.nix
     ./apps.nix
+    ./keepassxc.nix
     ./claude.nix
   ];
 }

@@ -37,15 +37,8 @@ in
     caligula
     libreoffice-fresh
     thunderbird
-
-    keepassxc
-    (chromium.override {
-      commandLineArgs = [
-        "--enable-features=AcceleratedVideoEncoder,VaapiOnNvidiaGPUs,VaapiIgnoreDriverChecks,Vulkan,DefaultANGLEVulkan,VulkanFromANGLE,VaapiVideoDecoder,PlatformHEVCDecoderSupport,UseMultiPlaneFormatForHardwareVideo"
-        "--ignore-gpu-blocklist"
-        "--enable-zero-copy"
-      ];
-    })
+    # keepassxc lives in home-manager (modules/home/keepassxc.nix)
+    # so its browser native-messaging manifest is installed declaratively
   ];
 
   programs.appimage = {

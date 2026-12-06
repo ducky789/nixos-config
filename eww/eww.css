@@ -161,3 +161,9 @@ centerbox {
   color: rgba(255, 255, 255, 0.92);
 }
 
+.tray-box {
+  margin: 4px 0;
+  padding: 0 4px;
+  background-color: transparent;
+  border: none;
+}
