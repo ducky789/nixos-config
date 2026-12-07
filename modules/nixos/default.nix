@@ -13,5 +13,7 @@
     ./mime.nix
     ./fonts.nix
     ./nix.nix
+    ./vvchanger.nix
+    ./qubes.nix
   ];
 }

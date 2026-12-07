@@ -7,7 +7,7 @@ local bin = "/home/sam/.local/bin"
 local terminal = "ghostty"
 local fileManager = "nautilus"
 local menu = "walker"
-local browser = "firefox"
+local browser = "qube-run personal firefox"
 
 -- ── Monitors ───────────────────────────────────────────────
 hl.monitor({ output = "eDP-1", mode = "2560x1600@60.001", position = "0x0", scale = 1.25 })
@@ -263,7 +263,7 @@ hl.window_rule({
 
 hl.window_rule({
     name = "firefox-pip",
-    match = { class = "firefox$", title = "^Picture-in-Picture$" },
+    match = { class = "firefox$", title = "Picture-in-Picture$" },
     float = true,
 })
 

@@ -13,7 +13,16 @@
       inputs.elephant.follows = "elephant";
     };
     awww.url = "git+https://codeberg.org/LGFae/awww";
+    microvm = {
+      url = "github:microvm-nix/microvm.nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     claude-code-nix.url = "github:sadjow/claude-code-nix";
+    # Local project: only committed files are used (git+file)
+    vvchanger = {
+      url = "git+file:///home/sam/Desktop/voicechanger";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =

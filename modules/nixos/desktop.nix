@@ -1,7 +1,16 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 {
   programs.niri.enable = true;
+  # KeePassXC is the Secret Service (modules/home/keepassxc.nix), so gnome-keyring
+  # (which niri's module turns on by default) must not claim org.freedesktop.secrets.
+  # ~/.local/share/keyrings is left as is, so this can be undone.
+  services.gnome.gnome-keyring.enable = lib.mkForce false;
+  # SSH keys live in KeePassXC too: KeePassXC is not an agent itself, it adds/removes
+  # keys in OpenSSH's ssh-agent ($XDG_RUNTIME_DIR/ssh-agent) when the database is
+  # unlocked/locked. gcr-ssh-agent cannot run next to it (NixOS asserts on that).
+  programs.ssh.startAgent = true;
+  services.gnome.gcr-ssh-agent.enable = false;
   # Pass explicit names to `import-environment` to silence its deprecation warning
   programs.niri.package =
     let

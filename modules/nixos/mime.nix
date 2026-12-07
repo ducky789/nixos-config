@@ -73,7 +73,8 @@ in
   xdg.mime.defaultApplications = {
     "application/pdf" = "org.gnome.Papers.desktop";
   }
-  // handle "firefox.desktop" browserTypes
+  # ブラウザはホストに無い: リンクは使い捨て VM の Firefox で開く (modules/nixos/qubes.nix)
+  // handle "qube-firefox-disp.desktop" browserTypes
   // handle "org.gnome.Loupe.desktop" imageTypes
   // handle "org.gnome.Showtime.desktop" videoTypes
   // handle "Helix.desktop" textTypes;
