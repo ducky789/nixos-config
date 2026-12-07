@@ -38,24 +38,28 @@ layout {
     // square corners, plus:
     background-color "transparent"
     gaps 0
-    // gaps 0 だと外側に描くフォーカスリングは隠れるので、内側に収まる border で表示
     focus-ring { off; }
+    // window rules below only change the color
     border {
         on
         width 2
-        active-color "#7fc8ff"   // 旧フォーカスリングと同じ青
-        inactive-color "#505050"
+        active-color "#e0e2ea"
+        inactive-color "#4f5258"
     }
-    default-column-width { proportion 0.5; } // Mod+F で最大化を解除したときの幅
-    struts { top 30; } // eww バーの分 (余白ではない)
+    default-column-width { proportion 0.5; } // width after un-maximizing (Mod+F)
+    struts { top 30; } // eww bar
 }
 
 animations {
-    off
+    window-resize {
+        spring damping-ratio=0.8 stiffness=800 epsilon=0.0001
+    }
+    horizontal-view-movement { off; }
+    window-movement { off; }
 }
 
 // ── Window rules ───────────────────────────────────────────
-// すべてのウィンドウを最大化 (全幅) で開く。Mod+F で 50% に戻せる
+// Open every window maximized; Mod+F toggles back to 50%
 window-rule {
     open-maximized true
 }
@@ -73,26 +77,26 @@ window-rule {
     block-out-from "screen-capture"
 }
 
-// ── Qubes (microVM) ── タイトル先頭の "[vm] " (waypipe --title-prefix) で色枠
+// ── Qubes (microVM) ── border color by the "[vm] " title prefix (waypipe --title-prefix)
 window-rule {
     match title="^\\[work\\] "
-    border { on; active-color "#3b82f6"; inactive-color "#1e3a8a"; }
+    border { on; active-color "#fce094"; }
 }
 window-rule {
     match title="^\\[personal\\] "
-    border { on; active-color "#22c55e"; inactive-color "#14532d"; }
-}
-window-rule {
-    match title="^\\[untrusted\\] "
-    border { on; active-color "#ef4444"; inactive-color "#7f1d1d"; }
+    border { on; active-color "#a6dbff"; }
 }
 window-rule {
     match title="^\\[sys-net\\] "
-    border { on; active-color "#a855f7"; inactive-color "#581c87"; }
+    border { on; active-color "#ffcaff"; }
 }
 window-rule {
     match title="^\\[disp\\] "
-    border { on; active-color "#f59e0b"; inactive-color "#78350f"; }
+    border { on; active-color "#ffc0b9"; }
+}
+window-rule {
+    match title="^\\[tor\\] "
+    border { on; active-color "#d0b3ff"; }
 }
 
 // ── Layer rules ────────────────────────────────────────────
@@ -119,11 +123,10 @@ layer-rule {
 binds {
     // Apps
     Mod+Return hotkey-overlay-title="Open a Terminal: ghostty"       { spawn "ghostty"; }
-    // Qubes: VM内のアプリを起動
+    // Qubes
     Mod+Alt+W hotkey-overlay-title="Firefox (work VM)"      { spawn "qube-run" "work" "firefox"; }
-    Mod+Alt+P hotkey-overlay-title="Firefox (personal VM)"  { spawn "qube-run" "personal" "firefox"; }
-    Mod+Alt+U hotkey-overlay-title="Firefox (untrusted VM)" { spawn "qube-run" "untrusted" "firefox"; }
     Mod+Alt+D hotkey-overlay-title="Firefox (disposable VM)" { spawn "qube-run" "disp" "firefox"; }
+    Mod+Alt+T hotkey-overlay-title="Tor Browser (tor VM)"   { spawn "qube-run" "tor" "tor-browser"; }
     Mod+Alt+N hotkey-overlay-title="Wi-Fi settings (sys-net VM)" { spawn "qube-run" "sys-net" "nm-connection-editor"; }
     Mod+Alt+Return hotkey-overlay-title="Terminal (disposable VM)" { spawn "qube-run" "disp" "alacritty"; }
     Mod+Space  hotkey-overlay-title="Run an Application: walker"     { spawn "walker"; }

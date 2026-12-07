@@ -6,28 +6,28 @@
   username,
   ...
 }:
-# Qubes OS風: 用途別の microVM (qemu/KVM) でアプリを動かし、
-# waypipe で niri に個別ウィンドウとして表示する。
-#   起動:   qube-run <vm> <command...>   例) qube-run untrusted firefox
-#   ブラウザ: Mod+B = personal VM, リンク = disp VM。ホストの Firefox は walker から
-#   一覧:   microvm -l / systemctl status 'microvm@*'
-# ウィンドウタイトルに "[<vm>] " が付き、niri/config.kdl の window-rule で色枠になる。
+# Qubes OS-like: apps run in per-purpose microVMs (qemu/KVM), shown in niri via waypipe.
+#   qube-run <vm> <command...>   e.g. qube-run disp firefox
 #
-# sys-net (qubes.sysNet.enable): Wi-Fi カードを VFIO で sys-net VM に渡し、VPN もそこで張る。
-# ホスト・各VM・Docker の通信はすべて ホスト → sys-net → (wg0) → Wi-Fi を通る。
-#   Wi-Fi 設定: qube-run sys-net nm-connection-editor  (または alacritty -e nmtui)
-#   無効にする (ホストに Wi-Fi を戻す): qubes.sysNet.enable = false; にして switch → 再起動
+# sys-net: the Wi-Fi card is passed to the sys-net VM (VFIO), which also runs the VPN.
+# All traffic (host, VMs, Docker) goes host -> sys-net -> wg0 -> Wi-Fi.
+#   Wi-Fi settings: qube-run sys-net nm-connection-editor
+#   To give Wi-Fi back to the host: qubes.sysNet.enable = false, switch, reboot
+#
+# tor: only the VM's tor daemon can reach the network, so a compromised
+# Tor Browser cannot bypass Tor.
 let
   cfg = config.qubes;
 
-  # i: サブネット 10.88.<i>.0/24 と vsock CID (10+i) に使う
-  # persist: false なら /home は tmpfs で、停止すると全部消える (使い捨て)
-  # restricted: true ならローカルLAN/Docker等のプライベート宛てを遮断
-  # keepassxc: true ならホストの KeePassXC とブラウザ連携する (qube-run がソケットを転送)
+  # i: subnet 10.88.<i>.0/24 and vsock CID 10+i
+  # persist: false = /home on tmpfs, wiped on stop
+  # restricted: block private destinations (LAN, Docker, ...)
+  # keepassxc: browser integration with the host's KeePassXC
+  # tor: Tor Browser, with all non-tor egress blocked
   qubes = {
     work = {
       i = 1;
-      mem = 2000; # 2048 ちょうどだと QEMU が起動時に固まる (microvm.nix#171)
+      mem = 2000; # exactly 2048 hangs QEMU at boot (microvm.nix#171)
       vcpu = 4;
       persist = true;
       restricted = false;
@@ -35,24 +35,25 @@ let
     };
     personal = {
       i = 2;
-      mem = 2000; # 2048 ちょうどだと QEMU が起動時に固まる (microvm.nix#171)
+      mem = 2000; # exactly 2048 hangs QEMU at boot (microvm.nix#171)
       vcpu = 4;
       persist = true;
       restricted = false;
       keepassxc = true;
     };
-    untrusted = {
+    tor = {
       i = 3;
-      mem = 1536;
-      vcpu = 2;
-      persist = true;
+      mem = 2000; # exactly 2048 hangs QEMU at boot (microvm.nix#171)
+      vcpu = 4;
+      persist = false;
       restricted = true;
       keepassxc = false;
+      tor = true;
     };
     disp = {
       i = 4;
-      mem = 2000; # 2048 ちょうどだと QEMU が起動時に固まる (microvm.nix#171)
-      vcpu = 2;
+      mem = 2000; # exactly 2048 hangs QEMU at boot (microvm.nix#171)
+      vcpu = 4;
       persist = false;
       restricted = true;
       keepassxc = false;
@@ -60,24 +61,21 @@ let
   };
 
   sysNet = {
-    i = 0; # ホスト 10.88.0.1 <-> sys-net 10.88.0.2, CID 10
-    mem = 1024; # VFIO はゲストメモリを全部固定するので小さめ
+    i = 0;
+    mem = 1024; # VFIO pins all guest memory
     vcpu = 2;
-    wifiPci = "0000:03:00.0"; # MediaTek MT7921 (IOMMU group 11 に単独)
+    wifiPci = "0000:03:00.0"; # MediaTek MT7921, alone in its IOMMU group
     wifiModule = "mt7921e";
   };
 
   keyDir = "/var/lib/qubes";
-  pubDir = "${keyDir}/pub"; # virtiofs で各VMに読み取り専用共有
-  nmDir = "${keyDir}/sys-net/nm"; # sys-net の Wi-Fi 接続設定 (virtiofs で読み書き共有)
+  pubDir = "${keyDir}/pub";
+  nmDir = "${keyDir}/sys-net/nm";
   journalDir = "${keyDir}/sys-net/journal";
-  vpnDns = "10.2.0.1"; # wg0 (Proton) の DNS
-  # ホストの KeePassXC ブラウザ連携ソケット → VM 内の転送先 (VM の user は uid 1000)
+  vpnDns = "10.2.0.1";
   kpxcSocket = "app/org.keepassxc.KeePassXC/org.keepassxc.KeePassXC.BrowserServer";
   kpxcGuestSock = "/run/user/1000/kpxc.sock";
 
-  # Firefox の共通設定 (ホストの home-manager と共有)。VM では mozilla.cfg の pref() で
-  # user.js と同じく起動のたびに値を設定し直す
   firefox = import ../firefox-settings.nix;
 
   hostIp = q: "10.88.${toString q.i}.1";
@@ -85,7 +83,6 @@ let
   cid = q: 10 + q.i;
   mac = q: "02:00:00:88:00:${lib.fixedWidthString 2 "0" (lib.toHexString q.i)}";
 
-  # 全VM共通: ネットワーク (ホストの vm-<name> と point-to-point)、vsock SSH、GUI
   mkBase =
     name: q:
     { pkgs, ... }:
@@ -97,7 +94,7 @@ let
         hypervisor = "qemu";
         inherit (q) mem vcpu;
         vsock.cid = cid q;
-        vsock.ssh.enable = true; # ホストから ssh vsock/<cid> で入る
+        vsock.ssh.enable = true;
         interfaces = [
           {
             type = "tap";
@@ -123,7 +120,7 @@ let
         ];
       };
 
-      # sshd は vsock 経由のみ (ネットワーク側には開けない)
+      # vsock only
       services.openssh = {
         openFirewall = false;
         authorizedKeysFiles = [ "/mnt/qubes-keys/authorized_keys" ];
@@ -132,7 +129,7 @@ let
           KbdInteractiveAuthentication = false;
           PermitRootLogin = "no";
           AllowUsers = [ "user" ];
-          StreamLocalBindUnlink = "yes"; # waypipe の -R ソケット再利用
+          StreamLocalBindUnlink = "yes"; # reuse -R sockets
         };
       };
 
@@ -142,7 +139,7 @@ let
       };
       systemd.tmpfiles.rules = [ "d /home/user 0700 user users -" ];
 
-      hardware.graphics.enable = true; # llvmpipe (ソフトウェア描画)
+      hardware.graphics.enable = true; # llvmpipe
       fonts.packages = with pkgs; [
         noto-fonts
         noto-fonts-cjk-sans
@@ -150,19 +147,18 @@ let
       ];
       environment.systemPackages = with pkgs; [
         waypipe
-        alacritty # llvmpipe (ソフトウェアGL) で動く
+        alacritty
       ];
     };
 
-  # アプリ用VM
   mkGuest =
     name: q:
     { pkgs, ... }:
     {
-      imports = [ (mkBase name q) ];
+      imports = [ (mkBase name q) ] ++ lib.optional (q.tor or false) torGuest;
 
       microvm.volumes = lib.optional q.persist {
-        image = "home.img"; # /var/lib/microvms/<vm>/home.img
+        image = "home.img";
         mountPoint = "/home";
         size = 8192;
       };
@@ -187,13 +183,12 @@ let
         );
         policies = {
           SearchEngines.Default = "DuckDuckGo";
-          # KeePassXC と連携しない VM には KeePassXC の拡張を入れない
           ExtensionSettings = firefox.extensionSettings (
             lib.optionals (!q.keepassxc) [ "keepassxc-browser@keepassxc.org" ]
           );
         };
-        # keepassxc-proxy は $XDG_RUNTIME_DIR/<kpxcSocket> に接続する。
-        # そこから qube-run が転送したホストのソケット (kpxcGuestSock) へリンクを張る
+        # keepassxc-proxy connects to $XDG_RUNTIME_DIR/<kpxcSocket>; link it to the
+        # host socket that qube-run forwards to kpxcGuestSock
         nativeMessagingHosts.packages = lib.optional q.keepassxc pkgs.keepassxc;
       };
       systemd.user.tmpfiles.rules = lib.optional q.keepassxc "L %t/${kpxcSocket} - - - - ${kpxcGuestSock}";
@@ -205,7 +200,42 @@ let
       ];
     };
 
-  # sys-net: Wi-Fi カード + NetworkManager + VPN。ホストからの通信を NAT して外に出す。
+  torGuest =
+    { pkgs, ... }:
+    let
+      tor-browser = pkgs.writeShellScriptBin "tor-browser" ''
+        # use the system tor instead of launching the bundled one
+        export TOR_PROVIDER=none TOR_SOCKS_HOST=127.0.0.1 TOR_SOCKS_PORT=9150
+        exec ${pkgs.tor-browser}/bin/tor-browser "$@"
+      '';
+    in
+    {
+      services.tor = {
+        enable = true;
+        client.enable = true;
+        client.socksListenAddress = {
+          addr = "127.0.0.1";
+          port = 9150; # Tor Browser's default
+        };
+      };
+
+      # Only the tor daemon may leave the VM (DNS included). The firewall starts
+      # before the network, so nothing leaks during boot.
+      networking.firewall.extraCommands = ''
+        ip46tables -w -D OUTPUT -j tor-only 2>/dev/null || true
+        ip46tables -w -F tor-only 2>/dev/null || ip46tables -w -N tor-only
+        ip46tables -w -A tor-only -o lo -j RETURN
+        ip46tables -w -A tor-only -m owner --uid-owner tor -j RETURN
+        ip46tables -w -A tor-only -j REJECT
+        ip46tables -w -I OUTPUT 1 -j tor-only
+      '';
+      networking.firewall.extraStopCommands = ''
+        ip46tables -w -D OUTPUT -j tor-only 2>/dev/null || true
+      '';
+
+      environment.systemPackages = [ tor-browser ];
+    };
+
   sysNetGuest =
     { pkgs, ... }:
     {
@@ -232,7 +262,7 @@ let
           mountPoint = "/etc/NetworkManager/system-connections";
         }
         {
-          # ゲストのログをホストに残す: sudo journalctl -D /var/lib/qubes/sys-net/journal/*
+          # read on the host: sudo journalctl -D /var/lib/qubes/sys-net/journal/*
           proto = "virtiofs";
           tag = "journal";
           source = journalDir;
@@ -241,9 +271,9 @@ let
       ];
       services.journald.storage = "persistent";
 
-      hardware.enableRedistributableFirmware = true; # mt7921 のファームウェア
+      hardware.enableRedistributableFirmware = true;
 
-      # eth0 = ホスト側リンク, wlan0 = Wi-Fi
+      # eth0: link to the host, wlan0: Wi-Fi
       networking.usePredictableInterfaceNames = false;
       networking.useDHCP = false;
       networking.interfaces.eth0.ipv4.addresses = [
@@ -259,7 +289,7 @@ let
       networking.wg-quick.interfaces.wg0 = import ./wg-proton.nix "/mnt/wireguard/proton-privatekey";
       systemd.services.wg-quick-wg0.unitConfig.RequiresMountsFor = [ "/mnt/wireguard" ];
 
-      # ホスト (10.88.0.0/24) からの通信だけを NAT して転送。外から内側への新規接続は不可。
+      # Kill switch: forward from the host to wg0 only, so nothing leaves while the VPN is down
       networking.nat = {
         enable = true;
         internalInterfaces = [ "eth0" ];
@@ -271,7 +301,7 @@ let
           iptables -w -D FORWARD -j sysnet-fwd 2>/dev/null || true
           iptables -w -F sysnet-fwd 2>/dev/null || iptables -w -N sysnet-fwd
           iptables -w -I FORWARD 1 -j sysnet-fwd
-          iptables -w -A sysnet-fwd -i eth0 ! -o eth0 -j ACCEPT
+          iptables -w -A sysnet-fwd -i eth0 -o wg0 -j ACCEPT
           iptables -w -A sysnet-fwd -o eth0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
           iptables -w -A sysnet-fwd -j DROP
         '';
@@ -284,15 +314,16 @@ let
 
       users.users.user.extraGroups = [ "networkmanager" ];
       environment.systemPackages = with pkgs; [
-        networkmanagerapplet # nm-connection-editor
+        networkmanagerapplet
         iw
       ];
     };
 
   appNames = lib.attrNames qubes;
   kpxcNames = lib.attrNames (lib.filterAttrs (_: q: q.keepassxc) qubes);
+  dispNames = lib.attrNames (lib.filterAttrs (_: q: !q.persist) qubes);
 
-  # ランチャー (walker) とリンクの関連付け (modules/nixos/mime.nix) 用: qube-firefox-<vm>.desktop
+  # for walker and modules/nixos/mime.nix
   firefoxDesktop =
     vm:
     pkgs.makeDesktopItem {
@@ -311,6 +342,20 @@ let
         "x-scheme-handler/https"
       ];
     };
+  torBrowserDesktop =
+    vm:
+    pkgs.makeDesktopItem {
+      name = "qube-tor-browser-${vm}";
+      desktopName = "Tor Browser [${vm}]";
+      genericName = "Web Browser (${vm} VM)";
+      exec = "qube-run ${vm} tor-browser";
+      icon = "${pkgs.tor-browser}/share/icons/hicolor/128x128/apps/tor-browser.png";
+      categories = [
+        "Network"
+        "WebBrowser"
+      ];
+    };
+  torNames = lib.attrNames (lib.filterAttrs (_: q: q.tor or false) qubes);
   allVms = qubes // lib.optionalAttrs cfg.sysNet.enable { sys-net = sysNet; };
   allNames = lib.attrNames allVms;
 
@@ -325,6 +370,7 @@ let
     text = ''
       declare -A cid_of
       kpxc_vms=" ${lib.concatStringsSep " " kpxcNames} "
+      disp_vms=" ${lib.concatStringsSep " " dispNames} "
       ${lib.concatMapStringsSep "\n" (n: "cid_of[${n}]=${toString (cid allVms.${n})}") allNames}
 
       if [ $# -lt 2 ] || [ -z "''${cid_of[$1]:-}" ]; then
@@ -350,24 +396,24 @@ let
         sleep 1
       done
 
-      # KeePassXC 連携: ホストのブラウザ連携ソケットを VM に転送する常駐 ssh。
-      # アプリの ssh に -R を付けると、アプリを閉じたときに転送も消えるので別にする
+      # Forward the host's KeePassXC socket with a separate ssh, so that it
+      # outlives the app's session
       if [[ $kpxc_vms == *" $vm "* ]] && ! systemctl --user --quiet is-active "qube-kpxc-$vm.service"; then
         systemd-run --user --quiet --collect --unit "qube-kpxc-$vm" \
           ssh "''${ssh_opts[@]}" -N \
           -o ExitOnForwardFailure=yes -o ServerAliveInterval=10 -o ServerAliveCountMax=3 \
           -R "${kpxcGuestSock}:''${XDG_RUNTIME_DIR:?}/${kpxcSocket}" \
-          "user@vsock/$cid" || echo "qube-run: KeePassXC の転送を開始できませんでした" >&2
+          "user@vsock/$cid" || echo "qube-run: could not forward KeePassXC" >&2
       fi
 
       rc=0
-      # --secctx: niri が「制限付きクライアント」として扱い、画面キャプチャ・仮想入力・
-      # layer-shell・クリップボード監視などの特権プロトコルを VM から見えなくする
+      # --secctx: niri hides privileged protocols (screencopy, virtual input,
+      # layer-shell, clipboard monitoring) from the VM
       waypipe --secctx "qube.$vm" --title-prefix "[$vm] " ssh "''${ssh_opts[@]}" "user@vsock/$cid" \
-        "$(printf '%q ' "$@")" || rc=$? # ssh は引数を空白連結するのでクォートして渡す
+        "$(printf '%q ' "$@")" || rc=$? # ssh joins args with spaces
 
-      # 使い捨てVM: 最後のアプリが閉じたら停止 (= tmpfs の中身ごと消える)
-      if [ "$vm" = disp ] && ! pgrep -f -- "--title-prefix \[disp\] " >/dev/null; then
+      # Stop a disposable VM (wiping it) once its last app closes
+      if [[ $disp_vms == *" $vm "* ]] && ! pgrep -f -- "--title-prefix \[$vm\] " >/dev/null; then
         systemctl stop "microvm@$vm.service"
       fi
       exit "$rc"
@@ -375,7 +421,6 @@ let
   };
 
   restricted = lib.attrNames (lib.filterAttrs (_: q: q.restricted) qubes);
-  # アプリVMの通信の出口: sys-net があればそこ、なければホストの外向きIF
   uplink = if cfg.sysNet.enable then "-o vm-sys-net" else "! -o vm-+";
 in
 {
@@ -384,7 +429,7 @@ in
   options.qubes.sysNet.enable = lib.mkOption {
     type = lib.types.bool;
     default = true;
-    description = "Wi-Fi と VPN を sys-net VM に隔離する";
+    description = "Isolate Wi-Fi and the VPN in the sys-net VM";
   };
 
   config = lib.mkMerge [
@@ -401,9 +446,12 @@ in
           };
         };
 
-      environment.systemPackages = [ qube-run ] ++ map firefoxDesktop appNames;
+      environment.systemPackages = [
+        qube-run
+      ]
+      ++ map firefoxDesktop (lib.subtractLists torNames appNames)
+      ++ map torBrowserDesktop torNames;
 
-      # ホスト側: タップに IP を振る (NetworkManager には触らせない)
       networking.networkmanager.unmanaged = [ "interface-name:vm-*" ];
       systemd.services = lib.mapAttrs' (
         name: q:
@@ -418,7 +466,6 @@ in
             ExecStart = [
               "${pkgs.iproute2}/bin/ip addr replace ${hostIp q}/24 dev vm-${name}"
             ]
-            # ホストの既定経路を sys-net に向ける
             ++ lib.optional (name == "sys-net") "${pkgs.iproute2}/bin/ip route replace default via ${guestIp q} dev vm-${name}";
           };
         }
@@ -429,9 +476,8 @@ in
         internalIPs = [ "10.88.0.0/16" ];
       };
 
-      # VM↔VM、VM→ホスト を遮断。restricted なVMはプライベート宛ても遮断。
-      # sys-net からホスト・アプリVMへの新規接続も遮断 (戻りパケットのみ許可)。
-      # (Docker が FORWARD の既定を DROP にするので、許可も明示する)
+      # Block VM<->VM, VM->host and new connections from sys-net. Allows are explicit
+      # because Docker sets the FORWARD policy to DROP.
       networking.firewall.extraCommands = ''
         iptables -w -D FORWARD -j qubes-fwd 2>/dev/null || true
         iptables -w -F qubes-fwd 2>/dev/null || iptables -w -N qubes-fwd
@@ -455,7 +501,6 @@ in
         iptables -w -X qubes-fwd 2>/dev/null || true
       '';
 
-      # ホスト→VM 用 SSH 鍵 (vsock 経由でのみ使う)
       system.activationScripts.qubes-ssh-key = ''
         install -d -m 0700 -o ${username} -g users ${keyDir}
         install -d -m 0755 -o root -g root ${pubDir}
@@ -466,7 +511,6 @@ in
         install -m 0644 -o root -g root ${keyDir}/id_ed25519.pub ${pubDir}/authorized_keys
       '';
 
-      # sam がパスワード無しで qube を起動/停止できるように
       security.polkit.enable = true;
       security.polkit.extraConfig = ''
         polkit.addRule(function(action, subject) {
@@ -481,15 +525,13 @@ in
     }
 
     (lib.mkIf cfg.sysNet.enable {
-      # ホストでは Wi-Fi ドライバを読み込まない (起動直後に VPN 外へ漏れるのも防ぐ)
+      # Wi-Fi belongs to sys-net; also stops the host leaking outside the VPN at boot
       boot.blacklistedKernelModules = [ sysNet.wifiModule ];
 
-      # DNS は VPN の DNS 固定 (NetworkManager には書き換えさせない)
       networking.networkmanager.dns = "none";
       networking.nameservers = [ vpnDns ];
 
-      # 既存の Wi-Fi 接続設定を初回だけ sys-net 用にコピー
-      # interface-name=wlo1 などホストのIF名への紐付けは VM 内 (wlan0) で一致しないので外す
+      # Copy existing Wi-Fi connections once, dropping host interface names (wlo1 != wlan0)
       system.activationScripts.qubes-sys-net-nm = ''
         install -d -m 0755 -o root -g root ${keyDir}/sys-net
         install -d -m 0755 -o root -g root ${journalDir}
@@ -500,7 +542,7 @@ in
         ${pkgs.gnused}/bin/sed -i '/^interface-name=/d' ${nmDir}/*.nmconnection 2>/dev/null || true
       '';
 
-      # サスペンド中に VFIO の Wi-Fi が壊れないよう、sys-net を止めてから寝て、復帰後に起動
+      # VFIO Wi-Fi breaks across suspend, so stop sys-net first
       systemd.services."microvm@sys-net".serviceConfig.TimeoutStopSec = 15;
       powerManagement.powerDownCommands = ''
         ${pkgs.systemd}/bin/systemctl stop microvm@sys-net.service || true

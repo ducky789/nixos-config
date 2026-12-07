@@ -12,16 +12,14 @@
       };
     in
     {
-      # rootless: ユーザー権限で dockerd を動かす (docker グループ = 実質 root を廃止)
-      # DOCKER_HOST=unix://$XDG_RUNTIME_DIR/docker.sock が自動で設定される
+      # rootless: the docker group would be root-equivalent
       rootless = {
         enable = true;
         setSocketVariable = true;
         daemon.settings = settings;
       };
 
-      # 旧 rootful デーモン: データ移行が終わるまで残す (sudo docker でのみ使用、
-      # 起動時には立ち上げずソケット起動のみ)。移行後に enable = false にする。
+      # Old rootful daemon (socket-activated, sudo only): disable once its data is migrated
       enable = true;
       enableOnBoot = false;
       daemon.settings = settings;

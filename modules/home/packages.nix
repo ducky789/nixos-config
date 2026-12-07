@@ -25,6 +25,7 @@ in
     bun
     github-cli
     fd
+    wl-clipboard
     simplex-chat-desktop
     inputs.claude-code-nix.packages.${system}.default
   ];

@@ -1,8 +1,7 @@
 { pkgs, ... }:
 
 {
-  # ホストの Firefox (walker の "Firefox")。Mod+B とリンクは VM 側 (modules/nixos/qubes.nix)。
-  # 共通設定は modules/firefox-settings.nix
+  # Host Firefox; Mod+B and links open in the VMs (modules/nixos/qubes.nix)
   programs.firefox =
     let
       firefox = import ../firefox-settings.nix;
@@ -11,7 +10,7 @@
       enable = true;
       profiles.default = {
         settings = firefox.prefs // {
-          # VM (ソフトウェア描画) では意味がないのでホストだけ
+          # host only: useless with the VMs' software rendering
           "dom.webgpu.enabled" = true;
           "dom.webgpu.unsafe-powerful-device.enabled" = true;
           "gfx.webrender.all" = true;

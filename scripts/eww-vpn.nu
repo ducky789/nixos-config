@@ -12,7 +12,7 @@ def local_up [] {
   | is-not-empty
 }
 
-# sys-net (qubes.nix) が有効なときは wg0 は sys-net VM 内にあるので vsock 経由で確認する
+# with sys-net (qubes.nix), wg0 lives in the VM: check over vsock
 def sysnet_up [] {
   if not ("/sys/class/net/vm-sys-net" | path exists) { return false }
   let r = (do {
@@ -26,7 +26,7 @@ def vpn_status [] {
   if (local_up) or (sysnet_up) { "ON" } else { "OFF" }
 }
 
-# VM 内の変化は ip monitor では見えないので定期的に確認する (変化したときだけ出力)
+# ip monitor can't see inside the VM, so poll and print only on change
 mut last = ""
 loop {
   let s = (vpn_status)

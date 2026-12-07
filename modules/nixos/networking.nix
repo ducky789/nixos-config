@@ -4,7 +4,7 @@
   networking = {
     networkmanager.enable = true;
 
-    # sys-net (qubes.nix) が有効なときは VPN も sys-net VM 側で張る
+    # with sys-net (qubes.nix) the VPN runs inside the sys-net VM
     wg-quick.interfaces.wg0 = lib.mkIf (!config.qubes.sysNet.enable) (
       import ./wg-proton.nix "/etc/wireguard/proton-privatekey"
     );

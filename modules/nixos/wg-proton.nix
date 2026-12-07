@@ -1,6 +1,4 @@
-# Proton VPN (WireGuard) の wg-quick 設定。
-# sys-net を使うときは sys-net VM 内で、使わないときはホストで有効になる (qubes.nix 参照)。
-# 引数 keyFile: 秘密鍵のパス (ホストでは /etc/wireguard、sys-net ではその共有先)
+# Proton VPN for wg-quick: inside sys-net when enabled, else on the host (see qubes.nix)
 keyFile: {
   address = [ "10.2.0.2/32" ];
   privateKeyFile = keyFile;

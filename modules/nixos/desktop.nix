@@ -11,6 +11,11 @@
   # unlocked/locked. gcr-ssh-agent cannot run next to it (NixOS asserts on that).
   programs.ssh.startAgent = true;
   services.gnome.gcr-ssh-agent.enable = false;
+  # Let root (after `su`, where SSH_AUTH_SOCK is unset) push to GitHub with sam's agent
+  programs.ssh.extraConfig = ''
+    Host github.com
+      IdentityAgent /run/user/1000/ssh-agent
+  '';
   # Pass explicit names to `import-environment` to silence its deprecation warning
   programs.niri.package =
     let
@@ -28,26 +33,6 @@
         chmod +x $out/bin/niri-session
       '';
     };
-
-  # Pick "Hyprland (uwsm-managed)" in tuigreet: UWSM brings up graphical-session.target
-  # like niri-session does, so walker/dunst/polkit start in both sessions
-  programs.hyprland = {
-    enable = true;
-    withUWSM = true;
-  };
-
-  # Pick "Sway (UWSM)" in tuigreet, same reasoning as Hyprland above
-  programs.sway = {
-    enable = true;
-    wrapperFeatures.gtk = true;
-    # default pulls in foot/wmenu/swaylock/...; we use ghostty/walker instead
-    extraPackages = [ ];
-  };
-  programs.uwsm.waylandCompositors.sway = {
-    prettyName = "Sway";
-    comment = "Sway compositor managed by UWSM";
-    binPath = "/run/current-system/sw/bin/sway";
-  };
 
   systemd.user.services.polkit-kde-agent = {
     description = "PolicyKit authentication agent";
