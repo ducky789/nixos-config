@@ -18,6 +18,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     claude-code-nix.url = "github:sadjow/claude-code-nix";
+    analyzer = {
+      url = "github:ducky789/analyzer";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     # Local project: only committed files are used (git+file)
     vvchanger = {
       url = "git+file:///home/sam/Desktop/voicechanger";

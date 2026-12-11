@@ -14,6 +14,7 @@
     ./fonts.nix
     ./nix.nix
     ./vvchanger.nix
+    ./analyzer.nix
     ./qubes.nix
   ];
 }
