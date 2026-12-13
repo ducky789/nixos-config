@@ -216,6 +216,26 @@
         "type": "github"
       }
     },
+    "repo-viewer": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797129890,
+        "narHash": "sha256-hoSVY07vz3XbMSpK6t1Joxdks+wlN21MqzvgcHXroSM=",
+        "owner": "ducky789",
+        "repo": "repo-viewer",
+        "rev": "3bd30ed3d503cb315801efd1b35db32780e4ea65",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ducky789",
+        "repo": "repo-viewer",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "analyzer": "analyzer",
@@ -225,6 +245,7 @@
         "home-manager": "home-manager",
         "microvm": "microvm",
         "nixpkgs": "nixpkgs_4",
+        "repo-viewer": "repo-viewer",
         "vvchanger": "vvchanger",
         "walker": "walker"
       }

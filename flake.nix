@@ -22,6 +22,10 @@
       url = "github:ducky789/analyzer";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    repo-viewer = {
+      url = "github:ducky789/repo-viewer";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     # Local project: only committed files are used (git+file)
     vvchanger = {
       url = "git+file:///home/sam/Desktop/voicechanger";

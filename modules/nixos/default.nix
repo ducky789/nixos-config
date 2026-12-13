@@ -15,6 +15,7 @@
     ./nix.nix
     ./vvchanger.nix
     ./analyzer.nix
+    ./repo-viewer.nix
     ./qubes.nix
   ];
 }
