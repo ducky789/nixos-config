@@ -1,4 +1,4 @@
-# Proton VPN for wg-quick: inside sys-net when enabled, else on the host (see qubes.nix)
+# Proton VPN for wg-quick
 keyFile: {
   address = [ "10.2.0.2/32" ];
   privateKeyFile = keyFile;

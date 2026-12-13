@@ -398,7 +398,7 @@ Vim-style keys work wherever arrows do: `H` = Left, `J` = Down, `K` = Up, `L` = 
 | `Mod+Alt+W` | Firefox in the work VM |
 | `Mod+Alt+D` | Firefox in the disposable VM |
 | `Mod+Alt+Return` | Terminal (alacritty) in the disposable VM |
-| `Mod+Alt+N` | Wi-Fi settings in the sys-net VM |
+| `Mod+Alt+N` | Wi-Fi settings (nm-connection-editor) |
 | `Super+Alt+S` | Toggle the screen reader (orca) |
 
 ### Windows and columns
@@ -483,7 +483,6 @@ in niri like a normal window, with `[vm] ` in front of the title and a colored b
 | `work` | light yellow | kept | internet + LAN | yes |
 | `personal` | light blue | kept | internet + LAN | yes |
 | `disp` | light red | wiped when the last window closes | internet only | no |
-| `sys-net` | light purple | - | owns the Wi-Fi card and the VPN | no |
 
 VMs cannot reach each other or the host. "Internet only" also blocks LAN, Docker and other private addresses.
 
@@ -511,24 +510,24 @@ microvm -l                                # list VMs
 systemctl status 'microvm@*'              # running VMs
 systemctl stop microvm@work               # stop one VM (also allowed without sudo)
 journalctl -u microvm@work                # VM console log
-ssh -i /var/lib/qubes/id_ed25519 user@vsock/11   # shell in a VM (CID = 10 + i: work 11, personal 12, disp 14, sys-net 10)
+ssh -i /var/lib/qubes/id_ed25519 user@vsock/11   # shell in a VM (CID = 10 + i: work 11, personal 12, disp 14)
 ```
 
 Persistent `/home` disks are at `/var/lib/microvms/<vm>/home.img`. Deleting one resets that VM's home.
-VMs other than sys-net start on demand and keep running until stopped.
-
-### Wi-Fi and VPN (sys-net)
-
-The Wi-Fi card is passed to `sys-net`, which also runs the Proton WireGuard VPN. All traffic
-from the host, the VMs and Docker goes host → sys-net → VPN → Wi-Fi.
-
-- Change Wi-Fi: `Mod+Alt+N` (or `qube-run sys-net alacritty -e nmtui`)
-- sys-net logs: `sudo journalctl -D /var/lib/qubes/sys-net/journal/*`
-- It stops before suspend and starts again on resume.
-- To give the Wi-Fi back to the host, set `qubes.sysNet.enable = false;`, switch and reboot.
+VMs start on demand and keep running until stopped.
 
 ### Changing VMs
 
 VMs are defined in the `qubes` attribute set at the top of `modules/nixos/qubes.nix` (memory, CPUs,
 persistent home, restricted network, KeePassXC). After `nixos-rebuild switch`, restart a running VM
 (`systemctl restart microvm@<vm>`) to pick up the change.
+
+## 9. Viewing dev servers from a phone
+
+Ports 3000, 4321 and 5173 are open (`modules/nixos/networking.nix`). With the phone on the same
+Wi-Fi, start the dev server on all interfaces and open `http://<PC's LAN IP>:<port>`:
+
+```sh
+npm run dev -- --host    # Vite / Astro (they listen only on localhost by default)
+ip -4 addr show wlo1     # the PC's LAN IP
+```

@@ -12,21 +12,11 @@ def local_up [] {
   | is-not-empty
 }
 
-# with sys-net (qubes.nix), wg0 lives in the VM: check over vsock
-def sysnet_up [] {
-  if not ("/sys/class/net/vm-sys-net" | path exists) { return false }
-  let r = (do {
-    ^ssh -i /var/lib/qubes/id_ed25519 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=2 -o BatchMode=yes user@vsock/10 cat /sys/class/net/wg0/flags
-  } | complete)
-  if $r.exit_code != 0 { return false }
-  try { ($r.stdout | str trim | into int) mod 2 == 1 } catch { false }
-}
-
 def vpn_status [] {
-  if (local_up) or (sysnet_up) { "ON" } else { "OFF" }
+  if local_up { "ON" } else { "OFF" }
 }
 
-# ip monitor can't see inside the VM, so poll and print only on change
+# poll and print only on change
 mut last = ""
 loop {
   let s = (vpn_status)

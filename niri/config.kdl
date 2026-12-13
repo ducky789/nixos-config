@@ -87,10 +87,6 @@ window-rule {
     border { on; active-color "#a6dbff"; }
 }
 window-rule {
-    match title="^\\[sys-net\\] "
-    border { on; active-color "#ffcaff"; }
-}
-window-rule {
     match title="^\\[disp\\] "
     border { on; active-color "#ffc0b9"; }
 }
@@ -127,7 +123,7 @@ binds {
     Mod+Alt+W hotkey-overlay-title="Firefox (work VM)"      { spawn "qube-run" "work" "firefox"; }
     Mod+Alt+D hotkey-overlay-title="Firefox (disposable VM)" { spawn "qube-run" "disp" "firefox"; }
     Mod+Alt+T hotkey-overlay-title="Tor Browser (tor VM)"   { spawn "qube-run" "tor" "tor-browser"; }
-    Mod+Alt+N hotkey-overlay-title="Wi-Fi settings (sys-net VM)" { spawn "qube-run" "sys-net" "nm-connection-editor"; }
+    Mod+Alt+N hotkey-overlay-title="Wi-Fi settings"        { spawn "nm-connection-editor"; }
     Mod+Alt+Return hotkey-overlay-title="Terminal (disposable VM)" { spawn "qube-run" "disp" "alacritty"; }
     Mod+Space  hotkey-overlay-title="Run an Application: walker"     { spawn "walker"; }
     Mod+B      hotkey-overlay-title="Firefox (personal VM)"          { spawn "qube-run" "personal" "firefox"; }

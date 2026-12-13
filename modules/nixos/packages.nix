@@ -25,6 +25,7 @@ in
     nautilus
     pulseaudio
     brightnessctl
+    networkmanagerapplet # nm-connection-editor (Mod+Alt+N)
 
     (lib.hiPrio uutils-coreutils-noprefix)
     git # system-wide so root can manage /etc/nixos

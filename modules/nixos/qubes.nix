@@ -1,5 +1,4 @@
 {
-  config,
   inputs,
   lib,
   pkgs,
@@ -9,16 +8,9 @@
 # Qubes OS-like: apps run in per-purpose microVMs (qemu/KVM), shown in niri via waypipe.
 #   qube-run <vm> <command...>   e.g. qube-run disp firefox
 #
-# sys-net: the Wi-Fi card is passed to the sys-net VM (VFIO), which also runs the VPN.
-# All traffic (host, VMs, Docker) goes host -> sys-net -> wg0 -> Wi-Fi.
-#   Wi-Fi settings: qube-run sys-net nm-connection-editor
-#   To give Wi-Fi back to the host: qubes.sysNet.enable = false, switch, reboot
-#
 # tor: only the VM's tor daemon can reach the network, so a compromised
 # Tor Browser cannot bypass Tor.
 let
-  cfg = config.qubes;
-
   # i: subnet 10.88.<i>.0/24 and vsock CID 10+i
   # persist: false = /home on tmpfs, wiped on stop
   # restricted: block private destinations (LAN, Docker, ...)
@@ -60,18 +52,8 @@ let
     };
   };
 
-  sysNet = {
-    i = 0;
-    mem = 1024; # VFIO pins all guest memory
-    vcpu = 2;
-    wifiPci = "0000:03:00.0"; # MediaTek MT7921, alone in its IOMMU group
-    wifiModule = "mt7921e";
-  };
-
   keyDir = "/var/lib/qubes";
   pubDir = "${keyDir}/pub";
-  nmDir = "${keyDir}/sys-net/nm";
-  journalDir = "${keyDir}/sys-net/journal";
   vpnDns = "10.2.0.1";
   kpxcSocket = "app/org.keepassxc.KeePassXC/org.keepassxc.KeePassXC.BrowserServer";
   kpxcGuestSock = "/run/user/1000/kpxc.sock";
@@ -236,89 +218,6 @@ let
       environment.systemPackages = [ tor-browser ];
     };
 
-  sysNetGuest =
-    { pkgs, ... }:
-    {
-      imports = [ (mkBase "sys-net" sysNet) ];
-
-      microvm.devices = [
-        {
-          bus = "pci";
-          path = sysNet.wifiPci;
-        }
-      ];
-      microvm.shares = [
-        {
-          proto = "virtiofs";
-          tag = "wireguard";
-          source = "/etc/wireguard";
-          mountPoint = "/mnt/wireguard";
-          readOnly = true;
-        }
-        {
-          proto = "virtiofs";
-          tag = "nm-connections";
-          source = nmDir;
-          mountPoint = "/etc/NetworkManager/system-connections";
-        }
-        {
-          # read on the host: sudo journalctl -D /var/lib/qubes/sys-net/journal/*
-          proto = "virtiofs";
-          tag = "journal";
-          source = journalDir;
-          mountPoint = "/var/log/journal";
-        }
-      ];
-      services.journald.storage = "persistent";
-
-      hardware.enableRedistributableFirmware = true;
-
-      # eth0: link to the host, wlan0: Wi-Fi
-      networking.usePredictableInterfaceNames = false;
-      networking.useDHCP = false;
-      networking.interfaces.eth0.ipv4.addresses = [
-        {
-          address = guestIp sysNet;
-          prefixLength = 24;
-        }
-      ];
-      networking.networkmanager = {
-        enable = true;
-        unmanaged = [ "interface-name:eth0" ];
-      };
-      networking.wg-quick.interfaces.wg0 = import ./wg-proton.nix "/mnt/wireguard/proton-privatekey";
-      systemd.services.wg-quick-wg0.unitConfig.RequiresMountsFor = [ "/mnt/wireguard" ];
-
-      # Kill switch: forward from the host to wg0 only, so nothing leaves while the VPN is down
-      networking.nat = {
-        enable = true;
-        internalInterfaces = [ "eth0" ];
-      };
-      networking.firewall = {
-        enable = true;
-        checkReversePath = false; # for VPN
-        extraCommands = ''
-          iptables -w -D FORWARD -j sysnet-fwd 2>/dev/null || true
-          iptables -w -F sysnet-fwd 2>/dev/null || iptables -w -N sysnet-fwd
-          iptables -w -I FORWARD 1 -j sysnet-fwd
-          iptables -w -A sysnet-fwd -i eth0 -o wg0 -j ACCEPT
-          iptables -w -A sysnet-fwd -o eth0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-          iptables -w -A sysnet-fwd -j DROP
-        '';
-        extraStopCommands = ''
-          iptables -w -D FORWARD -j sysnet-fwd 2>/dev/null || true
-          iptables -w -F sysnet-fwd 2>/dev/null || true
-          iptables -w -X sysnet-fwd 2>/dev/null || true
-        '';
-      };
-
-      users.users.user.extraGroups = [ "networkmanager" ];
-      environment.systemPackages = with pkgs; [
-        networkmanagerapplet
-        iw
-      ];
-    };
-
   appNames = lib.attrNames qubes;
   kpxcNames = lib.attrNames (lib.filterAttrs (_: q: q.keepassxc) qubes);
   dispNames = lib.attrNames (lib.filterAttrs (_: q: !q.persist) qubes);
@@ -356,8 +255,6 @@ let
       ];
     };
   torNames = lib.attrNames (lib.filterAttrs (_: q: q.tor or false) qubes);
-  allVms = qubes // lib.optionalAttrs cfg.sysNet.enable { sys-net = sysNet; };
-  allNames = lib.attrNames allVms;
 
   qube-run = pkgs.writeShellApplication {
     name = "qube-run";
@@ -371,10 +268,10 @@ let
       declare -A cid_of
       kpxc_vms=" ${lib.concatStringsSep " " kpxcNames} "
       disp_vms=" ${lib.concatStringsSep " " dispNames} "
-      ${lib.concatMapStringsSep "\n" (n: "cid_of[${n}]=${toString (cid allVms.${n})}") allNames}
+      ${lib.concatMapStringsSep "\n" (n: "cid_of[${n}]=${toString (cid qubes.${n})}") appNames}
 
       if [ $# -lt 2 ] || [ -z "''${cid_of[$1]:-}" ]; then
-        echo "usage: qube-run <${lib.concatStringsSep "|" allNames}> <command...>" >&2
+        echo "usage: qube-run <${lib.concatStringsSep "|" appNames}> <command...>" >&2
         exit 1
       fi
       vm=$1
@@ -421,135 +318,88 @@ let
   };
 
   restricted = lib.attrNames (lib.filterAttrs (_: q: q.restricted) qubes);
-  uplink = if cfg.sysNet.enable then "-o vm-sys-net" else "! -o vm-+";
 in
 {
   imports = [ inputs.microvm.nixosModules.host ];
 
-  options.qubes.sysNet.enable = lib.mkOption {
-    type = lib.types.bool;
-    default = true;
-    description = "Isolate Wi-Fi and the VPN in the sys-net VM";
-  };
+  config = {
+    microvm.vms = lib.mapAttrs (name: q: {
+      config = mkGuest name q;
+      autostart = false;
+    }) qubes;
 
-  config = lib.mkMerge [
-    {
-      microvm.vms =
-        lib.mapAttrs (name: q: {
-          config = mkGuest name q;
-          autostart = false;
-        }) qubes
-        // lib.optionalAttrs cfg.sysNet.enable {
-          sys-net = {
-            config = sysNetGuest;
-            autostart = true;
-          };
+    environment.systemPackages = [
+      qube-run
+    ]
+    ++ map firefoxDesktop (lib.subtractLists torNames appNames)
+    ++ map torBrowserDesktop torNames;
+
+    networking.networkmanager.unmanaged = [ "interface-name:vm-*" ];
+    systemd.services = lib.mapAttrs' (
+      name: q:
+      lib.nameValuePair "qube-net-${name}" {
+        description = "Host address for microVM ${name}";
+        after = [ "microvm-tap-interfaces@${name}.service" ];
+        bindsTo = [ "microvm-tap-interfaces@${name}.service" ];
+        wantedBy = [ "microvm-tap-interfaces@${name}.service" ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = "${pkgs.iproute2}/bin/ip addr replace ${hostIp q}/24 dev vm-${name}";
         };
+      }
+    ) qubes;
 
-      environment.systemPackages = [
-        qube-run
-      ]
-      ++ map firefoxDesktop (lib.subtractLists torNames appNames)
-      ++ map torBrowserDesktop torNames;
+    networking.nat = {
+      enable = true;
+      internalIPs = [ "10.88.0.0/16" ];
+    };
 
-      networking.networkmanager.unmanaged = [ "interface-name:vm-*" ];
-      systemd.services = lib.mapAttrs' (
-        name: q:
-        lib.nameValuePair "qube-net-${name}" {
-          description = "Host address for microVM ${name}";
-          after = [ "microvm-tap-interfaces@${name}.service" ];
-          bindsTo = [ "microvm-tap-interfaces@${name}.service" ];
-          wantedBy = [ "microvm-tap-interfaces@${name}.service" ];
-          serviceConfig = {
-            Type = "oneshot";
-            RemainAfterExit = true;
-            ExecStart = [
-              "${pkgs.iproute2}/bin/ip addr replace ${hostIp q}/24 dev vm-${name}"
-            ]
-            ++ lib.optional (name == "sys-net") "${pkgs.iproute2}/bin/ip route replace default via ${guestIp q} dev vm-${name}";
-          };
+    # Block VM<->VM and VM->host. Allows are explicit
+    # because Docker sets the FORWARD policy to DROP.
+    networking.firewall.extraCommands = ''
+      iptables -w -D FORWARD -j qubes-fwd 2>/dev/null || true
+      iptables -w -F qubes-fwd 2>/dev/null || iptables -w -N qubes-fwd
+      iptables -w -I FORWARD 1 -j qubes-fwd
+      iptables -w -A qubes-fwd -o vm-+ -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+      ${lib.concatMapStrings (name: ''
+        iptables -w -A qubes-fwd -i vm-${name} -d ${vpnDns} -p udp --dport 53 -j ACCEPT
+        iptables -w -A qubes-fwd -i vm-${name} -d ${vpnDns} -p tcp --dport 53 -j ACCEPT
+        iptables -w -A qubes-fwd -i vm-${name} -d 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10 -j DROP
+      '') restricted}
+      ${lib.concatMapStrings (name: ''
+        iptables -w -A qubes-fwd -i vm-${name} ! -o vm-+ -j ACCEPT
+      '') appNames}
+      iptables -w -A qubes-fwd -i vm-+ -j DROP
+      iptables -w -A qubes-fwd -o vm-+ -j DROP
+      iptables -w -I nixos-fw 1 -i vm-+ -m conntrack ! --ctstate ESTABLISHED,RELATED -j nixos-fw-log-refuse
+    '';
+    networking.firewall.extraStopCommands = ''
+      iptables -w -D FORWARD -j qubes-fwd 2>/dev/null || true
+      iptables -w -F qubes-fwd 2>/dev/null || true
+      iptables -w -X qubes-fwd 2>/dev/null || true
+    '';
+
+    system.activationScripts.qubes-ssh-key = ''
+      install -d -m 0700 -o ${username} -g users ${keyDir}
+      install -d -m 0755 -o root -g root ${pubDir}
+      if [ ! -e ${keyDir}/id_ed25519 ]; then
+        ${pkgs.openssh}/bin/ssh-keygen -q -t ed25519 -N "" -C qubes -f ${keyDir}/id_ed25519
+        chown ${username}:users ${keyDir}/id_ed25519 ${keyDir}/id_ed25519.pub
+      fi
+      install -m 0644 -o root -g root ${keyDir}/id_ed25519.pub ${pubDir}/authorized_keys
+    '';
+
+    security.polkit.enable = true;
+    security.polkit.extraConfig = ''
+      polkit.addRule(function(action, subject) {
+        if (action.id == "org.freedesktop.systemd1.manage-units" &&
+            subject.user == "${username}" &&
+            /^microvm@(${lib.concatStringsSep "|" appNames})\.service$/.test(action.lookup("unit")) &&
+            ["start", "stop", "restart"].indexOf(action.lookup("verb")) >= 0) {
+          return polkit.Result.YES;
         }
-      ) allVms;
-
-      networking.nat = {
-        enable = true;
-        internalIPs = [ "10.88.0.0/16" ];
-      };
-
-      # Block VM<->VM, VM->host and new connections from sys-net. Allows are explicit
-      # because Docker sets the FORWARD policy to DROP.
-      networking.firewall.extraCommands = ''
-        iptables -w -D FORWARD -j qubes-fwd 2>/dev/null || true
-        iptables -w -F qubes-fwd 2>/dev/null || iptables -w -N qubes-fwd
-        iptables -w -I FORWARD 1 -j qubes-fwd
-        iptables -w -A qubes-fwd -o vm-+ -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-        ${lib.concatMapStrings (name: ''
-          iptables -w -A qubes-fwd -i vm-${name} -d ${vpnDns} -p udp --dport 53 -j ACCEPT
-          iptables -w -A qubes-fwd -i vm-${name} -d ${vpnDns} -p tcp --dport 53 -j ACCEPT
-          iptables -w -A qubes-fwd -i vm-${name} -d 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10 -j DROP
-        '') restricted}
-        ${lib.concatMapStrings (name: ''
-          iptables -w -A qubes-fwd -i vm-${name} ${uplink} -j ACCEPT
-        '') appNames}
-        iptables -w -A qubes-fwd -i vm-+ -j DROP
-        iptables -w -A qubes-fwd -o vm-+ -j DROP
-        iptables -w -I nixos-fw 1 -i vm-+ -m conntrack ! --ctstate ESTABLISHED,RELATED -j nixos-fw-log-refuse
-      '';
-      networking.firewall.extraStopCommands = ''
-        iptables -w -D FORWARD -j qubes-fwd 2>/dev/null || true
-        iptables -w -F qubes-fwd 2>/dev/null || true
-        iptables -w -X qubes-fwd 2>/dev/null || true
-      '';
-
-      system.activationScripts.qubes-ssh-key = ''
-        install -d -m 0700 -o ${username} -g users ${keyDir}
-        install -d -m 0755 -o root -g root ${pubDir}
-        if [ ! -e ${keyDir}/id_ed25519 ]; then
-          ${pkgs.openssh}/bin/ssh-keygen -q -t ed25519 -N "" -C qubes -f ${keyDir}/id_ed25519
-          chown ${username}:users ${keyDir}/id_ed25519 ${keyDir}/id_ed25519.pub
-        fi
-        install -m 0644 -o root -g root ${keyDir}/id_ed25519.pub ${pubDir}/authorized_keys
-      '';
-
-      security.polkit.enable = true;
-      security.polkit.extraConfig = ''
-        polkit.addRule(function(action, subject) {
-          if (action.id == "org.freedesktop.systemd1.manage-units" &&
-              subject.user == "${username}" &&
-              /^microvm@(${lib.concatStringsSep "|" allNames})\.service$/.test(action.lookup("unit")) &&
-              ["start", "stop", "restart"].indexOf(action.lookup("verb")) >= 0) {
-            return polkit.Result.YES;
-          }
-        });
-      '';
-    }
-
-    (lib.mkIf cfg.sysNet.enable {
-      # Wi-Fi belongs to sys-net; also stops the host leaking outside the VPN at boot
-      boot.blacklistedKernelModules = [ sysNet.wifiModule ];
-
-      networking.networkmanager.dns = "none";
-      networking.nameservers = [ vpnDns ];
-
-      # Copy existing Wi-Fi connections once, dropping host interface names (wlo1 != wlan0)
-      system.activationScripts.qubes-sys-net-nm = ''
-        install -d -m 0755 -o root -g root ${keyDir}/sys-net
-        install -d -m 0755 -o root -g root ${journalDir}
-        if [ ! -d ${nmDir} ]; then
-          install -d -m 0700 -o root -g root ${nmDir}
-          cp -a /etc/NetworkManager/system-connections/. ${nmDir}/ 2>/dev/null || true
-        fi
-        ${pkgs.gnused}/bin/sed -i '/^interface-name=/d' ${nmDir}/*.nmconnection 2>/dev/null || true
-      '';
-
-      # VFIO Wi-Fi breaks across suspend, so stop sys-net first
-      systemd.services."microvm@sys-net".serviceConfig.TimeoutStopSec = 15;
-      powerManagement.powerDownCommands = ''
-        ${pkgs.systemd}/bin/systemctl stop microvm@sys-net.service || true
-      '';
-      powerManagement.resumeCommands = ''
-        ${pkgs.systemd}/bin/systemctl start --no-block microvm@sys-net.service
-      '';
-    })
-  ];
+      });
+    '';
+  };
 }
