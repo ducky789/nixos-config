@@ -18,7 +18,10 @@ in
     python3
     uv
     inkscape
-    blender
+    # CUDA/OptiX for the GTX 1650; Cycles kernels built for sm_75 only to keep build time down
+    ((blender.override { cudaSupport = true; }).overrideAttrs (old: {
+      cmakeFlags = (old.cmakeFlags or [ ]) ++ [ "-DCYCLES_CUDA_BINARIES_ARCH=sm_75" ];
+    }))
     gnome-calculator
 
     (obsidian.override { electron = electron_42; }) # electron 43 renders a black window

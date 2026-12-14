@@ -1,6 +1,21 @@
+{ lib, ... }:
 {
   # AMD iGPU + NVIDIA dGPU (PRIME offload)
   hardware.graphics.enable = true;
+
+  # opensubdiv's CUDA build races under parallel make (static and dynamic GPU targets
+  # both generate cudaKernel.cu.o). Serialize it only when CUDA is on, so the
+  # non-CUDA package keeps its hash and stays cached.
+  nixpkgs.overlays = [
+    (_final: prev: {
+      opensubdiv = prev.opensubdiv.overrideAttrs (
+        old:
+        lib.optionalAttrs (lib.elem "-DNO_CUDA:BOOL=FALSE" (lib.flatten (old.cmakeFlags or [ ]))) {
+          enableParallelBuilding = false;
+        }
+      );
+    })
+  ];
 
   hardware.amdgpu.opencl.enable = true;
   # Load amdgpu early so the console font isn't reset
