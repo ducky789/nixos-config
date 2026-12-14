@@ -18,6 +18,7 @@ in
     python3
     uv
     inkscape
+    blender
     gnome-calculator
 
     (obsidian.override { electron = electron_42; }) # electron 43 renders a black window
